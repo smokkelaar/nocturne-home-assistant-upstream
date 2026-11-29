@@ -43,9 +43,9 @@
   },
   "stage": "experimental",
   "name": "Nocturne Stable",
-  "version": "0.2.45601",
+  "version": "0.2.45801",
   "slug": "nocturne_local",
-  "description": "Nocturne 0.3.3 · setup assistant",
+  "description": "Nocturne 0.3.4 · setup assistant",
   "url": "https://github.com/smokkelaar/nocturne-home-assistant-upstream",
   "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-stable-{arch}"
 }
