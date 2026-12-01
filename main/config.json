@@ -43,9 +43,9 @@
   },
   "stage": "experimental",
   "name": "Nocturne Main",
-  "version": "0.2.45901",
+  "version": "0.2.46001",
   "slug": "nocturne_latest",
-  "description": "Nocturne main-75ff50c · setup assistant",
+  "description": "Nocturne main-d64b0e0 · setup assistant",
   "url": "https://github.com/smokkelaar/nocturne-home-assistant-upstream",
   "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}"
 }
