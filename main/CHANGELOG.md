@@ -1,14 +1,14 @@
-# Nocturne Main — HA package 0.2.46101
+# Nocturne Main — HA package 0.2.46601
 
-Nocturne version/source: `main-164d191`.
+Nocturne version/source: `main-70a3a69`.
 
 Published architectures: amd64, aarch64. Both use the same Nocturne source.
 
-Main is a source snapshot. [Nocturne commit history](https://github.com/nightscout/nocturne/commits/164d191c11946d34125d06df0ca9a565994ba72f/)
+Main is a source snapshot. [Nocturne commit history](https://github.com/nightscout/nocturne/commits/70a3a6989e487fecb38c9665f643735de41da653/)
 
-- [Exact Nocturne source](https://github.com/nightscout/nocturne/tree/164d191c11946d34125d06df0ca9a565994ba72f)
-- [HA wrapper source](https://github.com/smokkelaar/nocturne-home-assistant-upstream/tree/d0f92f5f5c768d1d473027534a52f08d04267fdc/deploy/home-assistant)
-- [Upstream image build](https://github.com/nightscout/nocturne/actions/runs/46814530277)
+- [Exact Nocturne source](https://github.com/nightscout/nocturne/tree/70a3a6989e487fecb38c9665f643735de41da653)
+- [HA wrapper source](https://github.com/smokkelaar/nocturne-home-assistant-upstream/tree/37f8744c314fe9c7585fdd506d5e959528e87cc1/deploy/home-assistant)
+- [Upstream image build](https://github.com/nightscout/nocturne/actions/runs/47296091474)
 - [Package provenance and image digests](provenance.json)
 
 HA package and Nocturne version numbers are separate. Publication requires native runtime, setup and recovery tests and anonymous registry verification.

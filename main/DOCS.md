@@ -1,7 +1,7 @@
 # Nocturne Main
 
-Package 0.2.46101; Nocturne source 164d191c11946d34125d06df0ca9a565994ba72f.
+Package 0.2.46601; Nocturne source 70a3a6989e487fecb38c9665f643735de41da653.
 
 Open the Home Assistant web interface for multilingual setup help.
 
-[Setup guide](https://github.com/smokkelaar/nocturne-home-assistant-upstream/blob/main/docs/SETUP.en.md) · [Source](https://github.com/nightscout/nocturne/tree/164d191c11946d34125d06df0ca9a565994ba72f)
+[Setup guide](https://github.com/smokkelaar/nocturne-home-assistant-upstream/blob/main/docs/SETUP.en.md) · [Source](https://github.com/nightscout/nocturne/tree/70a3a6989e487fecb38c9665f643735de41da653)
