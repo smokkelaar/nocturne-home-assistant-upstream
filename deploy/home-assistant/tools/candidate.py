@@ -95,6 +95,27 @@ def paired_run(commit, branch=None, repository=UPSTREAM):
     raise ValueError('No complete paired upstream publishing run for ' + commit)
 
 
+def latest_publishable_main():
+    """Peel translation-only skip-CI commits to the source with a publisher run.
+
+    A pending or failed code publication is still handled by paired_run and must
+    never fall back to an older image.
+    """
+    current = github('commits/main')
+    for _ in range(20):
+        subject = current.get('commit', {}).get('message', '').split('\n', 1)[0].lower()
+        files = current.get('files', [])
+        parents = current.get('parents', [])
+        if ('[skip ci]' not in subject or not files or len(files) >= 300
+                or not all(re.fullmatch(r'src/Web/locales/[A-Za-z0-9_-]+\.po', file.get('filename', ''))
+                           for file in files)):
+            return current['sha']
+        if len(parents) != 1 or not re.fullmatch(r'[0-9a-f]{40}', parents[0].get('sha', '')):
+            raise ValueError('Translation-only main commit needs exactly one valid parent')
+        current = github('commits/' + parents[0]['sha'])
+    raise ValueError('Too many consecutive translation-only main commits')
+
+
 def recipe_hash():
     digest = hashlib.sha256()
     for path in sorted(BASE.rglob('*')):
@@ -183,7 +204,7 @@ def select(destination, owner_repo, version, wrapper_commit, platforms, force=Fa
     # Resolve the branch first: a paginated run list can omit the current build.
     # paired_run below requires successful images for this exact source revision.
     # If its publisher is still running, leave the existing store intact and retry.
-    main_commit = github('commits/main')['sha'] if not main_rollout else main_rollout['commit']
+    main_commit = latest_publishable_main() if not main_rollout else main_rollout['commit']
     recipe = recipe_hash()
     matrix = []
     deferred = []

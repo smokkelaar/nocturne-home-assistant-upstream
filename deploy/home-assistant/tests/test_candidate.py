@@ -13,6 +13,7 @@ import candidate
 STABLE = '1' * 40
 MAIN = '2' * 40
 WRAPPER = '3' * 40
+TRANSLATIONS = '4' * 40
 
 
 class PublicationReadinessTests(unittest.TestCase):
@@ -83,6 +84,45 @@ class PublicationReadinessTests(unittest.TestCase):
         with self.paired([self.run_record(conclusion='failure'), self.run_record('in_progress', None)]):
             with self.assertRaises(ValueError):
                 candidate.paired_run(MAIN)
+
+
+class MainSourceSelectionTests(unittest.TestCase):
+    def test_translation_only_skip_ci_uses_published_parent(self):
+        commits = {
+            'commits/main': {
+                'sha': TRANSLATIONS,
+                'commit': {'message': 'chore: sync translations [skip ci]'},
+                'files': [{'filename': 'src/Web/locales/nl.po'}],
+                'parents': [{'sha': MAIN}],
+            },
+            'commits/' + MAIN: {'sha': MAIN, 'commit': {'message': 'fix: tested code'}},
+        }
+        with patch.object(candidate, 'github', side_effect=commits.__getitem__) as api:
+            self.assertEqual(candidate.latest_publishable_main(), MAIN)
+            self.assertEqual(api.call_count, 2)
+
+    def test_skip_ci_code_change_never_falls_back(self):
+        tip = {
+            'sha': TRANSLATIONS,
+            'commit': {'message': 'fix: code and translations [skip ci]'},
+            'files': [{'filename': 'src/Web/locales/nl.po'},
+                      {'filename': 'src/API/Nocturne.API/Program.cs'}],
+            'parents': [{'sha': MAIN}],
+        }
+        with patch.object(candidate, 'github', return_value=tip) as api:
+            self.assertEqual(candidate.latest_publishable_main(), TRANSLATIONS)
+            api.assert_called_once_with('commits/main')
+
+    def test_translation_skip_ci_requires_one_valid_parent(self):
+        tip = {
+            'sha': TRANSLATIONS,
+            'commit': {'message': 'sync translations [skip ci]'},
+            'files': [{'filename': 'src/Web/locales/nl.po'}],
+            'parents': [],
+        }
+        with patch.object(candidate, 'github', return_value=tip):
+            with self.assertRaisesRegex(ValueError, 'exactly one valid parent'):
+                candidate.latest_publishable_main()
 
 
 class CandidateSelectionTests(unittest.TestCase):
