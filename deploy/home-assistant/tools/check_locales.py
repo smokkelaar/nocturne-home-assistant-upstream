@@ -18,7 +18,7 @@ def check(upstream=False):
         if translations.keys() != expected or any(not isinstance(t, str) or not t.strip() for t in translations.values()):
             raise ValueError('Incomplete catalog: ' + code)
     if upstream:
-        request = urllib.request.Request('https://raw.githubusercontent.com/nightscout/nocturne/main/src/Web/supportedLocales.json', headers={'User-Agent': 'nocturne-ha-locales'})
+        request = urllib.request.Request('https://raw.githubusercontent.com/nightscout/nocturne/main/src/Web/packages/locales/supportedLocales.json', headers={'User-Agent': 'nocturne-ha-locales'})
         with urllib.request.urlopen(request, timeout=30) as response:
             current = json.load(response)
         if current != supported:
