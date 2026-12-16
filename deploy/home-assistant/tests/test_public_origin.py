@@ -27,6 +27,7 @@ class PublicOriginTests(unittest.TestCase):
                 self.assertEqual('http://127.0.0.1:8080', api['ASPNETCORE_URLS'])
                 self.assertEqual('http://127.0.0.1:8000', api['WEB_URL'])
                 self.assertEqual('8000', web['PORT'])
+                self.assertEqual('127.0.0.1', web['HOST'])
                 for key in ('NOCTURNE_API_HTTP', 'NOCTURNE_API_URL', 'PUBLIC_API_URL'):
                     self.assertEqual('http://127.0.0.1:8080', web[key])
 
