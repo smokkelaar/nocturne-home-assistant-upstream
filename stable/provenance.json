@@ -3,9 +3,9 @@
   "commit": "80f32f40d63eb3034205ccb27e374cffdc6385cf",
   "upstream_tag": "0.4.1",
   "upstream_run": 48933574318,
-  "recipe": "59c903c549aa1e4ab0115e30c5e4f03676fd5a677c4df81b8b9768fe57ebe102",
-  "version": "0.2.48301",
-  "wrapper_commit": "50646200e7ca7512447b0c9efb2635c2c22f0cc0",
+  "recipe": "f5d2a4ffccbb760f88c049c22c4a8ecd70192c37a9c6e3eb80143ecb08c18e84",
+  "version": "0.2.48701",
+  "wrapper_commit": "11b174cff49e5356d9b88e8fead0851aecae85f2",
   "repository": "smokkelaar/nocturne-home-assistant-upstream",
   "platforms": [
     "amd64",
@@ -14,10 +14,10 @@
   "links": {
     "source_url": "https://github.com/nightscout/nocturne/tree/80f32f40d63eb3034205ccb27e374cffdc6385cf",
     "release_url": "https://github.com/nightscout/nocturne/releases/tag/v0.4.1",
-    "wrapper_url": "https://github.com/smokkelaar/nocturne-home-assistant-upstream/tree/50646200e7ca7512447b0c9efb2635c2c22f0cc0/deploy/home-assistant",
+    "wrapper_url": "https://github.com/smokkelaar/nocturne-home-assistant-upstream/tree/11b174cff49e5356d9b88e8fead0851aecae85f2/deploy/home-assistant",
     "build_url": "https://github.com/nightscout/nocturne/actions/runs/48933574318"
   },
-  "baseline_image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-stable-{arch}:0.2.46701",
+  "baseline_image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-stable-{arch}:0.2.48301",
   "images": {
     "amd64": {
       "api": "sha256:c6deb0d2039b5f1b485b8e72ebfc27fdbf3aa1e7ed58306d470d841f8efc131c",
@@ -29,9 +29,9 @@
     }
   },
   "source_repository": "nightscout/nocturne",
-  "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-stable-{arch}:0.2.48301",
+  "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-stable-{arch}:0.2.48701",
   "digests": {
-    "amd64": "sha256:09f752bb9a3316bb02d25733dd78be9647a494e2dd53e098df398c5f4ee036e2",
-    "aarch64": "sha256:3ee7730a621c0d52db4defbe2d10cf0fec43b7c4086b790cbc2815e8c83501e9"
+    "amd64": "sha256:36fd45d0e395a0c3777be3027a312304718288f4aea5ee3da74ba17090f58339",
+    "aarch64": "sha256:03ed45d1542d99ae686ddce0541bb02428fe0afb0f96076d469902bfe4b0dcdb"
   }
 }
