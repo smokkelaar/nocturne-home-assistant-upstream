@@ -249,7 +249,13 @@ def select(destination, owner_repo, version, wrapper_commit, platforms, force=Fa
             workflow = response.read(200_000).decode('utf-8')
         pnpm = re.search(r'PNPM_VERSION: [\"\']?([0-9]+\.[0-9]+\.[0-9]+)', workflow)
         if not pnpm:
-            raise ValueError('Upstream must declare a pinned PNPM_VERSION')
+            request = urllib.request.Request(f'https://raw.githubusercontent.com/{source_repository}/{commit}/src/Web/package.json', headers={'User-Agent': 'nocturne-ha-publisher'})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                package = json.loads(response.read(200_000))
+            package_manager = package.get('packageManager') if isinstance(package, dict) else None
+            pnpm = re.fullmatch(r'pnpm@([0-9]+\.[0-9]+\.[0-9]+)', package_manager or '')
+            if not pnpm:
+                raise ValueError('Upstream must declare a pinned pnpm packageManager or PNPM_VERSION')
         for arch in platforms:
             pins = {kind: registry(f'{source_repository}/nocturne-{kind}', tag, arch,
                                   commit if kind == 'api' else None) for kind in ('api', 'web')}
