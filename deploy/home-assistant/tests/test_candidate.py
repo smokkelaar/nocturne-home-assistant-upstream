@@ -126,7 +126,8 @@ class MainSourceSelectionTests(unittest.TestCase):
 
 
 class CandidateSelectionTests(unittest.TestCase):
-    def select(self, destination, paired, previous=None, registry_error=None, force=False, rollout=None):
+    def select(self, destination, paired, previous=None, registry_error=None, force=False, rollout=None,
+               package_manager=False):
         def github(path):
             return {
                 'releases/latest': {'draft': False, 'prerelease': False, 'tag_name': 'v0.2.4'},
@@ -139,6 +140,11 @@ class CandidateSelectionTests(unittest.TestCase):
                 return previous, ''
             raise urllib.error.HTTPError(url, 404, 'Not found', {}, None)
 
+        def urlopen(request, **kwargs):
+            if request.full_url.endswith('/src/Web/package.json'):
+                return io.BytesIO(b'{"packageManager":"pnpm@11.5.0"}')
+            return io.BytesIO(b'' if package_manager else b'PNPM_VERSION: 10.13.1')
+
         with patch.object(candidate, 'github', side_effect=github), \
                 patch.object(candidate, 'fetch', side_effect=fetch), \
                 patch.object(candidate, 'recipe_hash', return_value='recipe'), \
@@ -147,9 +153,16 @@ class CandidateSelectionTests(unittest.TestCase):
                 patch.object(candidate, 'registry', return_value='sha256:' + '4' * 64,
                              side_effect=registry_error), \
                 patch.object(candidate.urllib.request, 'urlopen',
-                             side_effect=lambda *args, **kwargs: io.BytesIO(b'PNPM_VERSION: 10.13.1')):
+                             side_effect=urlopen):
             candidate.select(destination, 'example/wrapper', '0.2.101', WRAPPER, ['amd64'], force=force, main_rollout=rollout)
             return publisher
+
+    def test_upstream_package_manager_pins_pnpm_after_workflow_change(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.select(Path(root), [12, 13], package_manager=True)
+            for channel in ('stable', 'main'):
+                dockerfile = (Path(root) / f'{channel}-amd64/Dockerfile').read_text()
+                self.assertIn('npm install -g pnpm@11.5.0', dockerfile)
 
     def test_main_pending_does_not_block_ready_stable(self):
         with tempfile.TemporaryDirectory() as root:
