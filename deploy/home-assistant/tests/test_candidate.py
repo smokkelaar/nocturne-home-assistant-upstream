@@ -65,6 +65,11 @@ class PublicationReadinessTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     candidate.paired_run(MAIN)
 
+    def test_cancelled_publication_has_a_distinct_fallback_signal(self):
+        with self.paired([self.run_record(conclusion='cancelled')]):
+            with self.assertRaises(candidate.UpstreamSuperseded):
+                candidate.paired_run(MAIN, 'main')
+
     def test_success_without_both_published_images_is_an_error(self):
         with self.paired([self.run_record()], [('dotnet-images', 'success'), ('web-image', 'failure')]):
             with self.assertRaises(ValueError):
@@ -87,6 +92,49 @@ class PublicationReadinessTests(unittest.TestCase):
 
 
 class MainSourceSelectionTests(unittest.TestCase):
+    def test_manual_rebuild_order_does_not_hide_newer_descendant(self):
+        def github(path):
+            if path == 'actions/workflows/docker-publish.yml':
+                return {'id': 123}
+            if path == 'actions/workflows/123/runs?branch=main&status=success&per_page=30':
+                return {'workflow_runs': [{'head_sha': TRANSLATIONS}, {'head_sha': MAIN}]}
+            return {'status': 'ahead'}
+        with patch.object(candidate, 'github', side_effect=github), \
+                patch.object(candidate, 'paired_run', side_effect=[11, 12]):
+            self.assertEqual(candidate.last_verified_main_ancestor(WRAPPER, STABLE), (MAIN, 12))
+
+    def test_pending_tip_can_use_newer_verified_ancestor(self):
+        published = STABLE
+        older = TRANSLATIONS
+        newer = MAIN
+        tip = WRAPPER
+        def github(path):
+            if path == 'actions/workflows/docker-publish.yml':
+                return {'id': 123}
+            if path == 'actions/workflows/123/runs?branch=main&status=success&per_page=30':
+                return {'workflow_runs': [{'head_sha': older}, {'head_sha': newer}]}
+            return {'compare/' + older + '...' + tip: {'status': 'diverged'},
+                    'compare/' + newer + '...' + tip: {'status': 'ahead'},
+                    'compare/' + published + '...' + newer: {'status': 'ahead'}}[path]
+        with patch.object(candidate, 'github', side_effect=github), \
+                patch.object(candidate, 'paired_run', return_value=42) as paired:
+            self.assertEqual(candidate.last_verified_main_ancestor(tip, published), (newer, 42))
+            paired.assert_called_once_with(newer, 'main')
+
+    def test_fallback_rejects_downgrade_and_incomplete_pair(self):
+        def github(path):
+            if path == 'actions/workflows/docker-publish.yml':
+                return {'id': 123}
+            if path == 'actions/workflows/123/runs?branch=main&status=success&per_page=30':
+                return {'workflow_runs': [{'head_sha': STABLE}, {'head_sha': MAIN}]}
+            return {'compare/' + STABLE + '...' + WRAPPER: {'status': 'ahead'},
+                    'compare/' + MAIN + '...' + WRAPPER: {'status': 'ahead'},
+                    'compare/' + TRANSLATIONS + '...' + STABLE: {'status': 'behind'},
+                    'compare/' + TRANSLATIONS + '...' + MAIN: {'status': 'ahead'}}[path]
+        with patch.object(candidate, 'github', side_effect=github), \
+                patch.object(candidate, 'paired_run', side_effect=ValueError('missing web image')):
+            self.assertIsNone(candidate.last_verified_main_ancestor(WRAPPER, TRANSLATIONS))
+
     def test_translation_only_skip_ci_uses_published_parent(self):
         commits = {
             'commits/main': {
@@ -127,8 +175,11 @@ class MainSourceSelectionTests(unittest.TestCase):
 
 class CandidateSelectionTests(unittest.TestCase):
     def select(self, destination, paired, previous=None, registry_error=None, force=False, rollout=None,
-               package_manager=False):
+               package_manager=False, fallback=None, fallback_error=None, published=None,
+               compare_status='ahead'):
         def github(path):
+            if path.startswith('compare/'):
+                return {'status': compare_status}
             return {
                 'releases/latest': {'draft': False, 'prerelease': False, 'tag_name': 'v0.2.4'},
                 'commits/v0.2.4': {'sha': STABLE},
@@ -149,7 +200,10 @@ class CandidateSelectionTests(unittest.TestCase):
                 patch.object(candidate, 'fetch', side_effect=fetch), \
                 patch.object(candidate, 'recipe_hash', return_value='recipe'), \
                 patch.object(candidate, 'paired_run', side_effect=paired) as publisher, \
-                patch.object(candidate, 'previous_package', return_value=None), \
+                patch.object(candidate, 'last_verified_main_ancestor', return_value=fallback,
+                             side_effect=fallback_error), \
+                patch.object(candidate, 'previous_package', return_value=(published if published is not None
+                             else {'version': '0.2.100'} if previous is not None else None)), \
                 patch.object(candidate, 'registry', return_value='sha256:' + '4' * 64,
                              side_effect=registry_error), \
                 patch.object(candidate.urllib.request, 'urlopen',
@@ -174,6 +228,61 @@ class CandidateSelectionTests(unittest.TestCase):
             self.assertFalse((output / 'main.json').exists())
             self.assertEqual(json.loads((output / 'deferred.json').read_text()),
                              [{'channel': 'main', 'commit': MAIN, 'reason': 'Main publisher running'}])
+
+    def test_main_pending_uses_verified_ancestor_in_published_metadata(self):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12, candidate.UpstreamNotReady('Main publisher running')],
+                        fallback=(TRANSLATIONS, 13))
+            proof = json.loads((output / 'main.json').read_text())
+            metadata = json.loads((output / 'main-amd64/rootfs/opt/nocturne-ha/version.json').read_text())
+            self.assertEqual(TRANSLATIONS, proof['commit'])
+            self.assertEqual(13, proof['upstream_run'])
+            self.assertEqual('main@' + TRANSLATIONS[:7], metadata['nocturne'])
+            self.assertFalse(json.loads((output / 'deferred.json').read_text()))
+
+    def test_missing_or_invalid_main_store_provenance_defers_only_main(self):
+        for previous in (None, {'commit': 'invalid', 'recipe': 'old', 'platforms': ['amd64'],
+                                'image': 'ghcr.io/example/wrapper/nocturne-{arch}:0.2.100'}):
+            with self.subTest(previous=previous), tempfile.TemporaryDirectory() as root:
+                output = Path(root)
+                self.select(output, [12], previous=previous, published={'version': '0.2.100'})
+                self.assertTrue((output / 'stable.json').exists())
+                self.assertFalse((output / 'main.json').exists())
+                self.assertIn('provenance', json.loads((output / 'deferred.json').read_text())[0]['reason'])
+
+    def test_successful_tip_still_requires_store_ancestry(self):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12], previous={'commit': TRANSLATIONS, 'recipe': 'old',
+                        'platforms': ['amd64'],
+                        'image': 'ghcr.io/example/wrapper/nocturne-{arch}:0.2.100'},
+                        compare_status='behind')
+            self.assertTrue((output / 'stable.json').exists())
+            self.assertFalse((output / 'main.json').exists())
+            self.assertIn('descendant', json.loads((output / 'deferred.json').read_text())[0]['reason'])
+
+    def test_optional_fallback_lookup_error_does_not_block_stable(self):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12, candidate.UpstreamNotReady('Pending')],
+                        fallback_error=urllib.error.URLError('timeout'))
+            self.assertTrue((output / 'stable.json').exists())
+            self.assertFalse((output / 'main.json').exists())
+            self.assertEqual(len(json.loads((output / 'deferred.json').read_text())), 1)
+
+    def test_cancelled_unpinned_main_can_use_verified_ancestor(self):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12, candidate.UpstreamSuperseded('cancelled')],
+                        fallback=(TRANSLATIONS, 13))
+            self.assertEqual(json.loads((output / 'main.json').read_text())['commit'], TRANSLATIONS)
+
+    def test_cancelled_pinned_rollout_still_fails(self):
+        rollout = {'repository': 'nightscout/nocturne', 'commit': MAIN,
+                   'commit_at': '2026-10-14T11:40:00Z'}
+        with tempfile.TemporaryDirectory() as root, self.assertRaises(candidate.UpstreamSuperseded):
+            self.select(Path(root), [12, candidate.UpstreamSuperseded('cancelled')], rollout=rollout)
 
     def test_both_pending_produces_empty_build_matrix(self):
         with tempfile.TemporaryDirectory() as root:

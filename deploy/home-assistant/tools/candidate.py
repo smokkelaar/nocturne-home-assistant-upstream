@@ -25,6 +25,10 @@ class UpstreamNotReady(Exception):
     pass
 
 
+class UpstreamSuperseded(ValueError):
+    pass
+
+
 def fetch(url, headers=None):
     request = urllib.request.Request(url, headers={'User-Agent': 'nocturne-ha-publisher', **(headers or {})})
     with urllib.request.urlopen(request, timeout=30) as response:
@@ -92,14 +96,16 @@ def paired_run(commit, branch=None, repository=UPSTREAM):
             return run['id']
     if not matching or (matching[0].get('status') is not None and matching[0]['status'] != 'completed'):
         raise UpstreamNotReady('Upstream publication has not completed for ' + commit)
+    if matching[0].get('conclusion') == 'cancelled':
+        raise UpstreamSuperseded('Upstream publication was cancelled for ' + commit)
     raise ValueError('No complete paired upstream publishing run for ' + commit)
 
 
 def latest_publishable_main():
     """Peel translation-only skip-CI commits to the source with a publisher run.
 
-    A pending or failed code publication is still handled by paired_run and must
-    never fall back to an older image.
+    A pending or failed code publication is handled separately by paired_run.
+    This function only peels translation commits that intentionally skip CI.
     """
     current = github('commits/main')
     for _ in range(20):
@@ -114,6 +120,38 @@ def latest_publishable_main():
             raise ValueError('Translation-only main commit needs exactly one valid parent')
         current = github('commits/' + parents[0]['sha'])
     raise ValueError('Too many consecutive translation-only main commits')
+
+
+def last_verified_main_ancestor(current, published=None):
+    """Use a newer, fully published main ancestor while the tip is still building.
+
+    GitHub can cancel a publisher run whenever another code commit lands. Only
+    successful paired builds on the current ancestry, never a downgrade from
+    the store, qualify for this bounded fallback.
+    """
+    workflow = github('actions/workflows/docker-publish.yml')
+    workflow_id = workflow.get('id')
+    if not isinstance(workflow_id, int) or isinstance(workflow_id, bool) or workflow_id <= 0:
+        raise ValueError('Invalid upstream publisher workflow ID')
+    runs = github(f'actions/workflows/{workflow_id}/runs?branch=main&status=success&per_page=30')
+    best = None
+    for run in runs['workflow_runs']:
+        commit = run.get('head_sha')
+        if not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
+            continue
+        if github(f'compare/{commit}...{current}').get('status') not in ('ahead', 'identical'):
+            continue
+        if published and github(f'compare/{published}...{commit}').get('status') not in ('ahead', 'identical'):
+            continue
+        try:
+            run_id = paired_run(commit, 'main')
+        except (UpstreamNotReady, ValueError):
+            continue
+        if best is None:
+            best = (commit, run_id)
+        elif github(f'compare/{best[0]}...{commit}').get('status') == 'ahead':
+            best = (commit, run_id)
+    return best
 
 
 def recipe_hash():
@@ -203,7 +241,7 @@ def select(destination, owner_repo, version, wrapper_commit, platforms, force=Fa
     stable_commit = github('commits/' + release['tag_name'])['sha'] if not main_rollout else main_rollout['commit']
     # Resolve the branch first: a paginated run list can omit the current build.
     # paired_run below requires successful images for this exact source revision.
-    # If its publisher is still running, leave the existing store intact and retry.
+    # If its publisher is still running, a newer verified ancestor may advance Main.
     main_commit = latest_publishable_main() if not main_rollout else main_rollout['commit']
     recipe = recipe_hash()
     matrix = []
@@ -218,16 +256,51 @@ def select(destination, owner_repo, version, wrapper_commit, platforms, force=Fa
         except urllib.error.HTTPError as error:
             if error.code != 404:
                 raise
+        published = previous_package(owner_repo, channel)
+        if channel == 'main' and not main_rollout:
+            stored_commit = previous.get('commit') if isinstance(previous, dict) else None
+            if ((previous is None) != (published is None)
+                    or (previous is not None and (not isinstance(stored_commit, str)
+                        or not re.fullmatch(r'[0-9a-f]{40}', stored_commit)))):
+                reason = 'Main store has no valid source provenance'
+                deferred.append({'channel': channel, 'commit': commit, 'reason': reason})
+                print(f'::warning title=Main provenance::{reason}; keep the existing store intact.')
+                continue
+            if stored_commit:
+                try:
+                    ancestry = github(f'compare/{stored_commit}...{commit}').get('status')
+                except (urllib.error.URLError, ValueError, TypeError, KeyError) as error:
+                    ancestry = None
+                    print(f'::warning title=Main ancestry lookup::{error}')
+                if ancestry not in ('ahead', 'identical'):
+                    reason = 'Main source is not a verified descendant of the stored source'
+                    deferred.append({'channel': channel, 'commit': commit, 'reason': reason})
+                    print(f'::warning title=Main ancestry::{reason}; keep the existing store intact.')
+                    continue
         if not force and previous and previous['commit'] == commit and previous['recipe'] == recipe and previous['platforms'] == platforms:
             continue
         try:
             run_id = (paired_run(commit, 'main', source_repository) if main_rollout
                       else paired_run(commit, 'main' if channel == 'main' else None))
-        except UpstreamNotReady as error:
-            deferred.append({'channel': channel, 'commit': commit, 'reason': str(error)})
-            print(f'::notice title=Upstream publication pending::{channel}: {error}; retry on the next scheduled run.')
-            continue
-        published = previous_package(owner_repo, channel)
+        except (UpstreamNotReady, UpstreamSuperseded) as error:
+            if isinstance(error, UpstreamSuperseded) and (channel != 'main' or main_rollout):
+                raise
+            fallback = None
+            if channel == 'main' and not main_rollout:
+                try:
+                    fallback = last_verified_main_ancestor(commit, stored_commit)
+                except (urllib.error.URLError, ValueError, TypeError, KeyError) as lookup_error:
+                    print(f'::warning title=Main verified-ancestor lookup::{lookup_error}; defer Main.')
+            if fallback:
+                commit, run_id = fallback
+                tag = 'main-' + commit[:7]
+                if (not force and previous and previous['commit'] == commit
+                        and previous['recipe'] == recipe and previous['platforms'] == platforms):
+                    continue
+            else:
+                deferred.append({'channel': channel, 'commit': commit, 'reason': str(error)})
+                print(f'::notice title=Upstream publication pending::{channel}: {error}; retry on the next scheduled run.')
+                continue
         require_upgrade(version, published['version'] if published else None)
         source_release = 'v0.3.0' if bridge else release_tag
         if source_release is None and channel == 'stable' and not main_rollout:
