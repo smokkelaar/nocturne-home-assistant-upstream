@@ -59,8 +59,9 @@ digests, source SHA, source ref and event type as inputs. Call it only after the
 `dotnet-images`, `web-image` and `report` jobs succeed in `docker-publish.yml`.
 
 - A regular published release promotes Stable; prereleases do not.
-- A successful main image build promotes Main; a failed new head leaves the last good
-  main build available. A source commit is fixed throughout the HA build.
+- A successful paired main image build promotes Main. While a newer head is building,
+  the newest fully published ancestor may advance Main if it is newer than the store.
+  A source commit is fixed throughout the HA build.
 - Keep a scheduled/dispatch path for wrapper fixes and dependency rebuilds.
 - Retain per-platform runtime, previous-version upgrade and cold-restore checks.
 - Keep source checkout pinned to the calling trusted workflow SHA. Pull requests have

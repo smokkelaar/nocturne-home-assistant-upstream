@@ -87,6 +87,38 @@ class PublicationReadinessTests(unittest.TestCase):
 
 
 class MainSourceSelectionTests(unittest.TestCase):
+    def test_pending_tip_can_use_newer_verified_ancestor(self):
+        published = STABLE
+        older = TRANSLATIONS
+        newer = MAIN
+        tip = WRAPPER
+        def github(path):
+            if path == 'actions/workflows/docker-publish.yml':
+                return {'id': 123}
+            if path == 'actions/workflows/123/runs?branch=main&status=success&per_page=30':
+                return {'workflow_runs': [{'head_sha': older}, {'head_sha': newer}]}
+            return {'compare/' + older + '...' + tip: {'status': 'diverged'},
+                    'compare/' + newer + '...' + tip: {'status': 'ahead'},
+                    'compare/' + published + '...' + newer: {'status': 'ahead'}}[path]
+        with patch.object(candidate, 'github', side_effect=github), \
+                patch.object(candidate, 'paired_run', return_value=42) as paired:
+            self.assertEqual(candidate.last_verified_main_ancestor(tip, published), (newer, 42))
+            paired.assert_called_once_with(newer, 'main')
+
+    def test_fallback_rejects_downgrade_and_incomplete_pair(self):
+        def github(path):
+            if path == 'actions/workflows/docker-publish.yml':
+                return {'id': 123}
+            if path == 'actions/workflows/123/runs?branch=main&status=success&per_page=30':
+                return {'workflow_runs': [{'head_sha': STABLE}, {'head_sha': MAIN}]}
+            return {'compare/' + STABLE + '...' + WRAPPER: {'status': 'ahead'},
+                    'compare/' + MAIN + '...' + WRAPPER: {'status': 'ahead'},
+                    'compare/' + TRANSLATIONS + '...' + STABLE: {'status': 'behind'},
+                    'compare/' + TRANSLATIONS + '...' + MAIN: {'status': 'ahead'}}[path]
+        with patch.object(candidate, 'github', side_effect=github), \
+                patch.object(candidate, 'paired_run', side_effect=ValueError('missing web image')):
+            self.assertIsNone(candidate.last_verified_main_ancestor(WRAPPER, TRANSLATIONS))
+
     def test_translation_only_skip_ci_uses_published_parent(self):
         commits = {
             'commits/main': {
@@ -127,7 +159,7 @@ class MainSourceSelectionTests(unittest.TestCase):
 
 class CandidateSelectionTests(unittest.TestCase):
     def select(self, destination, paired, previous=None, registry_error=None, force=False, rollout=None,
-               package_manager=False):
+               package_manager=False, fallback=None):
         def github(path):
             return {
                 'releases/latest': {'draft': False, 'prerelease': False, 'tag_name': 'v0.2.4'},
@@ -149,6 +181,7 @@ class CandidateSelectionTests(unittest.TestCase):
                 patch.object(candidate, 'fetch', side_effect=fetch), \
                 patch.object(candidate, 'recipe_hash', return_value='recipe'), \
                 patch.object(candidate, 'paired_run', side_effect=paired) as publisher, \
+                patch.object(candidate, 'last_verified_main_ancestor', return_value=fallback), \
                 patch.object(candidate, 'previous_package', return_value=None), \
                 patch.object(candidate, 'registry', return_value='sha256:' + '4' * 64,
                              side_effect=registry_error), \
@@ -174,6 +207,18 @@ class CandidateSelectionTests(unittest.TestCase):
             self.assertFalse((output / 'main.json').exists())
             self.assertEqual(json.loads((output / 'deferred.json').read_text()),
                              [{'channel': 'main', 'commit': MAIN, 'reason': 'Main publisher running'}])
+
+    def test_main_pending_uses_verified_ancestor_in_published_metadata(self):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12, candidate.UpstreamNotReady('Main publisher running')],
+                        fallback=(TRANSLATIONS, 13))
+            proof = json.loads((output / 'main.json').read_text())
+            metadata = json.loads((output / 'main-amd64/rootfs/opt/nocturne-ha/version.json').read_text())
+            self.assertEqual(TRANSLATIONS, proof['commit'])
+            self.assertEqual(13, proof['upstream_run'])
+            self.assertEqual('main@' + TRANSLATIONS[:7], metadata['nocturne'])
+            self.assertFalse(json.loads((output / 'deferred.json').read_text()))
 
     def test_both_pending_produces_empty_build_matrix(self):
         with tempfile.TemporaryDirectory() as root:
