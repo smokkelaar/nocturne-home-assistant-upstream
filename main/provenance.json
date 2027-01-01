@@ -1,10 +1,10 @@
 {
   "channel": "main",
-  "commit": "e4d5d21c20d46abca8f5dc9e3f916cd14643eed8",
-  "upstream_tag": "main-e4d5d21",
-  "upstream_run": 53113110413,
+  "commit": "d6ae6d84a74a347cb40167e28f722acf7e26cdd3",
+  "upstream_tag": "main-d6ae6d8",
+  "upstream_run": 53123004268,
   "recipe": "f07822ed7c40169c53d5cd21a43cf878925deb89dc36efb69d113587317f5a09",
-  "version": "0.2.51801",
+  "version": "0.2.51901",
   "wrapper_commit": "4ec6c6cfc6a6c4803ddb0f1ef6f13b58d2f8d32a",
   "repository": "smokkelaar/nocturne-home-assistant-upstream",
   "platforms": [
@@ -12,26 +12,26 @@
     "arm64"
   ],
   "links": {
-    "source_url": "https://github.com/nightscout/nocturne/tree/e4d5d21c20d46abca8f5dc9e3f916cd14643eed8",
+    "source_url": "https://github.com/nightscout/nocturne/tree/d6ae6d84a74a347cb40167e28f722acf7e26cdd3",
     "release_url": null,
     "wrapper_url": "https://github.com/smokkelaar/nocturne-home-assistant-upstream/tree/4ec6c6cfc6a6c4803ddb0f1ef6f13b58d2f8d32a/deploy/home-assistant",
-    "build_url": "https://github.com/nightscout/nocturne/actions/runs/53113110413"
+    "build_url": "https://github.com/nightscout/nocturne/actions/runs/53123004268"
   },
-  "baseline_image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.51701",
+  "baseline_image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.51801",
   "images": {
     "amd64": {
-      "api": "sha256:493046adb15c13cb88d3004abf0aa26ea7ede1fc0be8690bee26c71b1289aa0d",
-      "web": "sha256:f0a847dcb29aa2c50832bf3ee0ed8b6b3a6d0c831adadc4991711dca12f26f26"
+      "api": "sha256:56450cae28d400ceaef2a663b7c1b6a028392467d43757bea195d11fd7b65a07",
+      "web": "sha256:cb3a42b625a68fa76317003950bcd319b880d38c04567aa8aef4e07ae27d2e4f"
     },
     "arm64": {
-      "api": "sha256:3e37629f442740948a5a2b7ef22eb4a4ce3b48fd555e19fecfa64d6e2cb9fd64",
-      "web": "sha256:a4c07dad144bfdc49a322daeb4ba6877181e7f2e90e9c21bbce087a16e3a6d2d"
+      "api": "sha256:28e8bba77a47d88914178ed237dc16fc5b9e9216d24ffb23ed58e1c2f2e73233",
+      "web": "sha256:24d6dfea10d1a0ab3b723250144f615719affbebe1a4787bf06cb42a8fc8a22a"
     }
   },
   "source_repository": "nightscout/nocturne",
-  "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.51801",
+  "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.51901",
   "digests": {
-    "amd64": "sha256:7e3a99e02cf4c8606134bd78709dd1b6244fce851d83c84f5656e9633779974c",
-    "aarch64": "sha256:1c753aff99e373a92f4f30a473edbd9861ae442ace128239c5f14b16ace39255"
+    "amd64": "sha256:40192eb6713baf7ca72439df0c5283b188e777adced538085a88add06dd5db88",
+    "aarch64": "sha256:8fc90257d01b20cccf6ea2b74fb4d86de41e0cf125f094319d9b1e55d4df85fe"
   }
 }
