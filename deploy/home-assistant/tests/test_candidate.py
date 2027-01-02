@@ -291,6 +291,18 @@ class CandidateSelectionTests(unittest.TestCase):
             self.assertEqual(json.loads((output / 'deferred.json').read_text()),
                              [{'channel': 'main', 'commit': MAIN, 'reason': 'Tests pending'}])
 
+    def test_pinned_main_images_also_wait_for_integration_tests(self):
+        rollout = {'repository': 'nightscout/nocturne', 'commit': MAIN,
+                   'commit_at': '2026-10-14T11:40:00Z'}
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12, 13], rollout=rollout,
+                        tests_error=candidate.UpstreamNotReady('Tests pending'))
+            self.assertTrue((output / 'stable.json').exists())
+            self.assertFalse((output / 'main.json').exists())
+            self.assertEqual(json.loads((output / 'deferred.json').read_text()),
+                             [{'channel': 'main', 'commit': MAIN, 'reason': 'Tests pending'}])
+
     def test_missing_or_invalid_main_store_provenance_defers_only_main(self):
         for previous in (None, {'commit': 'invalid', 'recipe': 'old', 'platforms': ['amd64'],
                                 'image': 'ghcr.io/example/wrapper/nocturne-{arch}:0.2.100'}):

@@ -296,7 +296,7 @@ def select(destination, owner_repo, version, wrapper_commit, platforms, force=Fa
         try:
             run_id = (paired_run(commit, 'main', source_repository) if main_rollout
                       else paired_run(commit, 'main' if channel == 'main' else None))
-            if channel == 'main' and not main_rollout:
+            if channel == 'main':
                 require_successful_main_tests(commit)
         except (UpstreamNotReady, UpstreamSuperseded) as error:
             if isinstance(error, UpstreamSuperseded) and (channel != 'main' or main_rollout):
