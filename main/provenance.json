@@ -3,9 +3,9 @@
   "commit": "62ef47e21dd99011d27263c03985600f9c304c15",
   "upstream_tag": "main-62ef47e",
   "upstream_run": 53310484209,
-  "recipe": "f07822ed7c40169c53d5cd21a43cf878925deb89dc36efb69d113587317f5a09",
-  "version": "0.2.53401",
-  "wrapper_commit": "4ec6c6cfc6a6c4803ddb0f1ef6f13b58d2f8d32a",
+  "recipe": "8943a9a9e87307989afc34b00718399f08144386c2ea86231b74f78edbe81d5b",
+  "version": "0.2.53701",
+  "wrapper_commit": "5fb398b4a80fc67cd1b304a5087401380116e396",
   "repository": "smokkelaar/nocturne-home-assistant-upstream",
   "platforms": [
     "amd64",
@@ -14,10 +14,10 @@
   "links": {
     "source_url": "https://github.com/nightscout/nocturne/tree/62ef47e21dd99011d27263c03985600f9c304c15",
     "release_url": null,
-    "wrapper_url": "https://github.com/smokkelaar/nocturne-home-assistant-upstream/tree/4ec6c6cfc6a6c4803ddb0f1ef6f13b58d2f8d32a/deploy/home-assistant",
+    "wrapper_url": "https://github.com/smokkelaar/nocturne-home-assistant-upstream/tree/5fb398b4a80fc67cd1b304a5087401380116e396/deploy/home-assistant",
     "build_url": "https://github.com/nightscout/nocturne/actions/runs/53310484209"
   },
-  "baseline_image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.53301",
+  "baseline_image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.53401",
   "images": {
     "amd64": {
       "api": "sha256:7846087d5c9e436a9954b2b63d5ea57fafd17dc27a934f62d257e5f03e7962e3",
@@ -29,9 +29,9 @@
     }
   },
   "source_repository": "nightscout/nocturne",
-  "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.53401",
+  "image": "ghcr.io/smokkelaar/nocturne-home-assistant-upstream/nocturne-main-{arch}:0.2.53701",
   "digests": {
-    "amd64": "sha256:4dc185c43f0e267d7120112de1f6f9b494b0dc3b666c41fbfbf96196397d129d",
-    "aarch64": "sha256:0221122be223616f807067c3b93837960df2c99a460844d5edc49d047ba38e74"
+    "amd64": "sha256:da2f48aa93d7da213b0b9e9964d1805e800e7084e5914776b54fdc8ce9c48172",
+    "aarch64": "sha256:cab25e6eecbc951c796888514ade08dc1bf7ecc873bde4c1a0617463fbac7c82"
   }
 }

@@ -1,6 +1,6 @@
 # Nocturne Stable
 
-Package 0.2.51101; Nocturne source 0c0ac22e7074d14932ff2d90564ad3292c16a0f6.
+Package 0.2.53701; Nocturne source 0c0ac22e7074d14932ff2d90564ad3292c16a0f6.
 
 Open the Home Assistant web interface for multilingual setup help.
 
