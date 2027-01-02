@@ -101,6 +101,19 @@ def paired_run(commit, branch=None, repository=UPSTREAM):
     raise ValueError('No complete paired upstream publishing run for ' + commit)
 
 
+def require_successful_main_tests(commit):
+    """Keep Main on a tested source revision, even when its images exist."""
+    workflow = github('actions/workflows/tests.yml')
+    workflow_id = workflow.get('id')
+    if not isinstance(workflow_id, int) or isinstance(workflow_id, bool) or workflow_id <= 0:
+        raise ValueError('Invalid upstream Tests workflow ID')
+    runs = github(f'actions/workflows/{workflow_id}/runs?per_page=50&head_sha={commit}&branch=main')
+    matching = [run for run in runs['workflow_runs'] if run.get('head_sha') == commit]
+    if not matching or matching[0].get('conclusion') != 'success':
+        raise UpstreamNotReady('Upstream Tests have not succeeded for ' + commit)
+    return matching[0]['id']
+
+
 def latest_publishable_main():
     """Peel translation-only skip-CI commits to the source with a publisher run.
 
@@ -145,6 +158,7 @@ def last_verified_main_ancestor(current, published=None):
             continue
         try:
             run_id = paired_run(commit, 'main')
+            require_successful_main_tests(commit)
         except (UpstreamNotReady, ValueError):
             continue
         if best is None:
@@ -282,6 +296,8 @@ def select(destination, owner_repo, version, wrapper_commit, platforms, force=Fa
         try:
             run_id = (paired_run(commit, 'main', source_repository) if main_rollout
                       else paired_run(commit, 'main' if channel == 'main' else None))
+            if channel == 'main':
+                require_successful_main_tests(commit)
         except (UpstreamNotReady, UpstreamSuperseded) as error:
             if isinstance(error, UpstreamSuperseded) and (channel != 'main' or main_rollout):
                 raise

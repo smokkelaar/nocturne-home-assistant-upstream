@@ -90,6 +90,30 @@ class PublicationReadinessTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 candidate.paired_run(MAIN)
 
+    def test_main_requires_successful_tests_for_the_exact_source(self):
+        def github(path):
+            if path == 'actions/workflows/tests.yml':
+                return {'id': 456}
+            if path.startswith('actions/workflows/456/runs?'):
+                return {'workflow_runs': [self.run_record(commit=STABLE), self.run_record()]}
+            self.fail('unexpected API request: ' + path)
+        with patch.object(candidate, 'github', side_effect=github):
+            self.assertEqual(candidate.require_successful_main_tests(MAIN), 12)
+
+    def test_pending_failed_or_missing_tests_keep_main_unpublished(self):
+        for runs in ([], [self.run_record(commit=STABLE)],
+                     [self.run_record('in_progress', None)],
+                     [self.run_record(conclusion='failure')]):
+            with self.subTest(runs=runs), patch.object(candidate, 'github', side_effect=lambda path: (
+                    {'id': 456} if path == 'actions/workflows/tests.yml' else {'workflow_runs': runs})):
+                with self.assertRaises(candidate.UpstreamNotReady):
+                    candidate.require_successful_main_tests(MAIN)
+
+    def test_invalid_tests_workflow_id_fails_closed(self):
+        with patch.object(candidate, 'github', return_value={'id': True}):
+            with self.assertRaisesRegex(ValueError, 'Tests workflow ID'):
+                candidate.require_successful_main_tests(MAIN)
+
 
 class MainSourceSelectionTests(unittest.TestCase):
     def test_manual_rebuild_order_does_not_hide_newer_descendant(self):
@@ -100,7 +124,8 @@ class MainSourceSelectionTests(unittest.TestCase):
                 return {'workflow_runs': [{'head_sha': TRANSLATIONS}, {'head_sha': MAIN}]}
             return {'status': 'ahead'}
         with patch.object(candidate, 'github', side_effect=github), \
-                patch.object(candidate, 'paired_run', side_effect=[11, 12]):
+                patch.object(candidate, 'paired_run', side_effect=[11, 12]), \
+                patch.object(candidate, 'require_successful_main_tests'):
             self.assertEqual(candidate.last_verified_main_ancestor(WRAPPER, STABLE), (MAIN, 12))
 
     def test_pending_tip_can_use_newer_verified_ancestor(self):
@@ -117,7 +142,8 @@ class MainSourceSelectionTests(unittest.TestCase):
                     'compare/' + newer + '...' + tip: {'status': 'ahead'},
                     'compare/' + published + '...' + newer: {'status': 'ahead'}}[path]
         with patch.object(candidate, 'github', side_effect=github), \
-                patch.object(candidate, 'paired_run', return_value=42) as paired:
+                patch.object(candidate, 'paired_run', return_value=42) as paired, \
+                patch.object(candidate, 'require_successful_main_tests'):
             self.assertEqual(candidate.last_verified_main_ancestor(tip, published), (newer, 42))
             paired.assert_called_once_with(newer, 'main')
 
@@ -132,8 +158,22 @@ class MainSourceSelectionTests(unittest.TestCase):
                     'compare/' + TRANSLATIONS + '...' + STABLE: {'status': 'behind'},
                     'compare/' + TRANSLATIONS + '...' + MAIN: {'status': 'ahead'}}[path]
         with patch.object(candidate, 'github', side_effect=github), \
-                patch.object(candidate, 'paired_run', side_effect=ValueError('missing web image')):
+                patch.object(candidate, 'paired_run', side_effect=ValueError('missing web image')), \
+                patch.object(candidate, 'require_successful_main_tests'):
             self.assertIsNone(candidate.last_verified_main_ancestor(WRAPPER, TRANSLATIONS))
+
+    def test_fallback_skips_published_image_whose_tests_are_pending(self):
+        def github(path):
+            if path == 'actions/workflows/docker-publish.yml':
+                return {'id': 123}
+            if path == 'actions/workflows/123/runs?branch=main&status=success&per_page=30':
+                return {'workflow_runs': [{'head_sha': MAIN}]}
+            return {'status': 'ahead'}
+        with patch.object(candidate, 'github', side_effect=github), \
+                patch.object(candidate, 'paired_run', return_value=42), \
+                patch.object(candidate, 'require_successful_main_tests',
+                             side_effect=candidate.UpstreamNotReady('Tests pending')):
+            self.assertIsNone(candidate.last_verified_main_ancestor(WRAPPER, STABLE))
 
     def test_translation_only_skip_ci_uses_published_parent(self):
         commits = {
@@ -176,7 +216,7 @@ class MainSourceSelectionTests(unittest.TestCase):
 class CandidateSelectionTests(unittest.TestCase):
     def select(self, destination, paired, previous=None, registry_error=None, force=False, rollout=None,
                package_manager=False, fallback=None, fallback_error=None, published=None,
-               compare_status='ahead'):
+               compare_status='ahead', tests_error=None):
         def github(path):
             if path.startswith('compare/'):
                 return {'status': compare_status}
@@ -200,6 +240,7 @@ class CandidateSelectionTests(unittest.TestCase):
                 patch.object(candidate, 'fetch', side_effect=fetch), \
                 patch.object(candidate, 'recipe_hash', return_value='recipe'), \
                 patch.object(candidate, 'paired_run', side_effect=paired) as publisher, \
+                patch.object(candidate, 'require_successful_main_tests', side_effect=tests_error), \
                 patch.object(candidate, 'last_verified_main_ancestor', return_value=fallback,
                              side_effect=fallback_error), \
                 patch.object(candidate, 'previous_package', return_value=(published if published is not None
@@ -240,6 +281,27 @@ class CandidateSelectionTests(unittest.TestCase):
             self.assertEqual(13, proof['upstream_run'])
             self.assertEqual('main@' + TRANSLATIONS[:7], metadata['nocturne'])
             self.assertFalse(json.loads((output / 'deferred.json').read_text()))
+
+    def test_published_main_images_wait_for_integration_tests(self):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12, 13], tests_error=candidate.UpstreamNotReady('Tests pending'))
+            self.assertTrue((output / 'stable.json').exists())
+            self.assertFalse((output / 'main.json').exists())
+            self.assertEqual(json.loads((output / 'deferred.json').read_text()),
+                             [{'channel': 'main', 'commit': MAIN, 'reason': 'Tests pending'}])
+
+    def test_pinned_main_images_also_wait_for_integration_tests(self):
+        rollout = {'repository': 'nightscout/nocturne', 'commit': MAIN,
+                   'commit_at': '2026-10-14T11:40:00Z'}
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root)
+            self.select(output, [12, 13], rollout=rollout,
+                        tests_error=candidate.UpstreamNotReady('Tests pending'))
+            self.assertTrue((output / 'stable.json').exists())
+            self.assertFalse((output / 'main.json').exists())
+            self.assertEqual(json.loads((output / 'deferred.json').read_text()),
+                             [{'channel': 'main', 'commit': MAIN, 'reason': 'Tests pending'}])
 
     def test_missing_or_invalid_main_store_provenance_defers_only_main(self):
         for previous in (None, {'commit': 'invalid', 'recipe': 'old', 'platforms': ['amd64'],
